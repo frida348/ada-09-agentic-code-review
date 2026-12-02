@@ -1,0 +1,12 @@
+test_blank_queries_return_no_matches (test_customer_search.CustomerSearchTests.test_blank_queries_return_no_matches) ... ok
+test_finds_a_complete_occurrence_after_a_partial_occurrence (test_customer_search.CustomerSearchTests.test_finds_a_complete_occurrence_after_a_partial_occurrence) ... ok
+test_matches_full_case_folds_in_input_order (test_customer_search.CustomerSearchTests.test_matches_full_case_folds_in_input_order) ... ok
+test_matches_substrings_case_insensitively_in_input_order (test_customer_search.CustomerSearchTests.test_matches_substrings_case_insensitively_in_input_order) ... ok
+test_rejects_substrings_that_split_a_case_fold_expansion (test_customer_search.CustomerSearchTests.test_rejects_substrings_that_split_a_case_fold_expansion) ... ok
+test_trims_query_edges_and_preserves_internal_spaces (test_customer_search.CustomerSearchTests.test_trims_query_edges_and_preserves_internal_spaces) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.001s
+
+OK
+VERIFY_REPO: PASS
