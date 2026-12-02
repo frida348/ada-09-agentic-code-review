@@ -1,0 +1,212 @@
+diff --git a/CHANGE_REQUEST.md b/CHANGE_REQUEST.md
+new file mode 100644
+index 0000000..5a09150
+--- /dev/null
++++ b/CHANGE_REQUEST.md
+@@ -0,0 +1,30 @@
++# Change Request
++
++Change ID: CR-03
++
++## Goal
++
++Fix false-positive customer-name matches caused by a literal query matching only part of a Unicode character's case-folded expansion. Match complete source characters while preserving full case-fold equivalence.
++
++## Requirements Covered
++
++- FR-01 in REQUIREMENTS.md.
++- CS-01 in SPEC.md. Retain case-insensitive literal substring matching and input order. A query of `s` must not match `ß` alone, while `ss` still matches `ß`.
++- CS-02 in SPEC.md. Keep query trimming and empty-query handling intact.
++
++## Constraints
++
++- Follow AGENTS.md.
++- Use REQUIREMENTS.md and SPEC.md as the source of truth.
++- Preserve the pure in-memory search boundary and the public `search_names(names, query)` signature.
++- Preserve existing tests and avoid external dependencies.
++
++## Verification
++
++Run `python -B scripts/verify_repo.py`. Exercise the public function with partial and full case-fold expansions. Verify input order, a valid complete occurrence, and the preexisting query-trimming tests.
++
++## Human Approval
++
++- Approved to implement: YES
++- Approved by: Frida Pineda Alvarado, through the task conversation
++- Date: 2026-12-02
+diff --git a/results/coder-report.md b/results/coder-report.md
+new file mode 100644
+index 0000000..fd6d064
+--- /dev/null
++++ b/results/coder-report.md
+@@ -0,0 +1,89 @@
++# Coder Agent Report
++
++## Change
++
++- Change ID `CR-03`
++- Branch `ada09/cr-03`
++- Base commit `44d9622d57bd1045bf4c4c657fa697c7b536e93b`
++
++## Requirements Covered
++
++- **FR-01** Search an ordered collection of customer names by a text query.
++- **CS-01** Match case-insensitive literal substrings over complete source characters and preserve input order. Full Unicode case-fold equivalents still match.
++- **CS-02** Trim query edges and return an empty list for blank queries.
++
++## Implementation Plan
++
++1. Retain the public entry point and query normalization.
++2. Search for the folded query literally. If the name contains an expansion, compute folded offsets for its original character boundaries. Continue through overlapping occurrences until both endpoints align with those boundaries.
++3. Add public-interface regression tests and run the repository verification command.
++
++## Files Changed
++
++- `src/customer_search.py` checks source-character boundaries when a name with a case-fold expansion contains a candidate match.
++- `tests/test_customer_search.py` adds three public-interface regression tests.
++- `results/coder-report.md` records implementation and verification evidence.
++
++## Tests Added / Updated
++
++- `test_rejects_substrings_that_split_a_case_fold_expansion` covers both sides of an expansion using `ß` and the dotted capital `İ`.
++- `test_matches_full_case_folds_in_input_order` tests `ss` against `ß`, checks order across expanded and ordinary names, and exercises both a ligature query and a dotted-I name.
++- `test_finds_a_complete_occurrence_after_a_partial_occurrence` covers both a later complete occurrence and an overlapping complete occurrence.
++
++## Commands Executed
++
++| Command | Result |
++| --- | --- |
++| `python --version` | Python 3.12.10 |
++| `python -B -m unittest discover -s tests -v` | Before the implementation, the tests reported five expected assertion failures across two regression methods. The inherited tests passed. |
++| `python -B scripts/verify_repo.py` | Exit 0 and `VERIFY_REPO: PASS` after the implementation. |
++| `git diff --check` | Exit 0. |
++| `git diff -- src/customer_search.py tests/test_customer_search.py` | Inspected the final source and test changes for scope. |
++| `git status --short` | Confirmed the working-tree paths. |
++
++An additional cross-check compared the public function to a direct enumeration of source substrings with this PowerShell command.
++
++```powershell
++@'
++from itertools import product
++from src.customer_search import search_names
++
++alphabet = 'aAsS\u00df\ufb03\u0130i\u0307f'
++names = [''.join(parts) for length in range(4) for parts in product(alphabet, repeat=length)]
++queries = [''.join(parts) for length in range(3) for parts in product(alphabet, repeat=length)]
++queries += ['\t SS \n', '  ', '\t\ufb03  ']
++for query in queries:
++    term = query.strip().casefold()
++    expected = [
++        name for name in names
++        if term and any(name[start:end].casefold() == term
++                        for start in range(len(name))
++                        for end in range(start + 1, len(name) + 1))
++    ]
++    assert search_names(names, query) == expected, ascii(query)
++print(f'{len(names) * len(queries):,} name/query pairs equivalent to whole-source substring enumeration')
++'@ | python -B -
++```
++
++## Verification Result
++
++The repository command passed Python syntax checks, the repository contract and all six tests, including the inherited trimming and blank-query tests. The substring cross-check agreed for all 126,654 name/query pairs.
++
++## Assumptions
++
++- A source character is a Unicode code point as represented by a Python `str` element.
++- Matching uses the default Unicode case folding provided by Python 3.12.
++
++## Known Limitations
++
++- Matching uses code-point boundaries. A grapheme cluster made of separate code points can contain a match at a boundary between them.
++- Candidate names with case-fold expansions require an auxiliary set with one offset per original character boundary. Rejected candidate occurrences may require additional substring searches.
++
++## Self-Check
++
++- [x] Scope respected
++- [x] Existing tests preserved
++- [x] Public API and standard-library dependency boundary respected
++- [x] Ready for independent review
++
++Approval remains with the human reviewer.
+diff --git a/results/run-context.md b/results/run-context.md
+new file mode 100644
+index 0000000..1422e90
+--- /dev/null
++++ b/results/run-context.md
+@@ -0,0 +1,13 @@
++# Run Context
++
++- Change: CR-03
++- Repository: ADA-09 Agentic Code Review
++- Source project: ADA-08, commit `67d98d0296482bfc8d4fa9fea4fcd0cbed612859`
++- Base branch: `main`
++- Base commit: `44d9622d57bd1045bf4c4c657fa697c7b536e93b`
++- Work branch: `ada09/cr-03`
++- Environment: Windows, Python 3.12.10, Git 2.55.0.windows.3
++- Dependencies: Python standard library and Git
++- Baseline check: `python -B scripts/verify_repo.py` passed all three inherited tests.
++- Baseline reproduction: `search_names(["ß"], "s")` returned `["ß"]`, exposing a partial case-fold match that the inherited suite did not cover.
++- Gate 0: Frida authorized CR-03 after the concrete `s` / `ß` / `ss` behavior was presented.
+diff --git a/src/customer_search.py b/src/customer_search.py
+index de0177f..8288a5f 100644
+--- a/src/customer_search.py
++++ b/src/customer_search.py
+@@ -3,4 +3,28 @@ def search_names(names: list[str], query: str) -> list[str]:
+     term = query.strip().casefold()
+     if not term:
+         return []
+-    return [name for name in names if term in name.casefold()]
++    return [name for name in names if _contains_folded_term(name, term)]
++
++
++def _contains_folded_term(name: str, term: str) -> bool:
++    """Find a folded term between original character boundaries."""
++    folded_name = name.casefold()
++    start = folded_name.find(term)
++    if start == -1:
++        return False
++    # Each character folds to at least one character.
++    if len(folded_name) == len(name):
++        return True
++
++    folded_boundaries = {0}
++    offset = 0
++    for character in name:
++        offset += len(character.casefold())
++        folded_boundaries.add(offset)
++
++    while start != -1:
++        if start in folded_boundaries and start + len(term) in folded_boundaries:
++            return True
++        # A complete occurrence can overlap a partial one.
++        start = folded_name.find(term, start + 1)
++    return False
+diff --git a/tests/test_customer_search.py b/tests/test_customer_search.py
+index 4fbdb52..26846e0 100644
+--- a/tests/test_customer_search.py
++++ b/tests/test_customer_search.py
+@@ -10,6 +10,23 @@ class CustomerSearchTests(unittest.TestCase):
+             ["Ramona", "Monica"],
+         )
+ 
++    def test_rejects_substrings_that_split_a_case_fold_expansion(self):
++        for name, query in (("ß", "s"), ("Aß", "as"), ("ßA", "sa"), ("İ", "i")):
++            with self.subTest(name=name, query=query):
++                self.assertEqual(search_names([name], query), [])
++
++    def test_matches_full_case_folds_in_input_order(self):
++        self.assertEqual(
++            search_names(["MASS", "Maß", "Sam", "ß", "Gross"], "ss"),
++            ["MASS", "Maß", "ß", "Gross"],
++        )
++        self.assertEqual(search_names(["OFFICE", "ofﬁce"], "ﬁ"), ["OFFICE", "ofﬁce"])
++        self.assertEqual(search_names(["İ", "i"], "i\u0307"), ["İ"])
++
++    def test_finds_a_complete_occurrence_after_a_partial_occurrence(self):
++        self.assertEqual(search_names(["ß", "ßS", "S"], "s"), ["ßS", "S"])
++        self.assertEqual(search_names(["sß"], "ss"), ["sß"])
++
+     def test_blank_queries_return_no_matches(self):
+         for query in ("", " ", "\t\n"):
+             with self.subTest(query=query):
